@@ -1,0 +1,12 @@
+# Variables de entorno y estado local
+**/.env
+sync/state.json
+
+# Dependencias
+web/vendor/
+sync/__pycache__/
+sync/.venv/
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
