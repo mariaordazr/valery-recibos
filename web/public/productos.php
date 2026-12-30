@@ -135,6 +135,7 @@ $user = Auth::user();
         </section>
     </main>
 
-    <script src="js/app.js"></script>
+    <script src="js/app.js?v=2"></script>
+
 </body>
 </html>

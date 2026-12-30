@@ -1,7 +1,7 @@
 (() => {
     const pageType = document.body.dataset.page;
     const esc = (str) => String(str ?? '').replace(/[&<>"']/g, (c) => ({
-        '&': '&', '<': '<', '>': '>', '"': '"', "'": '''
+        '&': '&', '<': '<', '>': '>', '"': '"', "'": "'"
     }[c]));
 
     const fmtMoney = (val, sym = '$') =>

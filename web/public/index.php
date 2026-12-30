@@ -160,6 +160,7 @@ $user = Auth::user();
         <iframe id="modal-pdf-iframe" title="Vista previa de nota de recibo en PDF"></iframe>
     </dialog>
 
-    <script src="js/app.js"></script>
+    <script src="js/app.js?v=2"></script>
+
 </body>
 </html>
