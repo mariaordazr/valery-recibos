@@ -1,0 +1,963 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+sql/
+  schema.sql
+  seed.sql
+sync/
+  .env.example
+  explorar_valery.py
+  requirements.txt
+  sync_recibos.py
+web/
+  config/
+    config.php
+    db.php
+  public/
+    api/
+      recibos.php
+      sync.php
+    css/
+      styles.css
+    js/
+      app.js
+    .htaccess
+    auth-sso.php
+    index.php
+    login.php
+    logout.php
+    pdf.php
+    robots.txt
+  src/
+    Auth.php
+    PdfGenerator.php
+    ReciboRepository.php
+  templates/
+    recibo_pdf.php
+  .env.example
+  composer.json
+.gitignore
+composer.json
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="sql/schema.sql">
+CREATE DATABASE IF NOT EXISTS valery_recibos
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE valery_recibos;
+
+CREATE TABLE IF NOT EXISTS usuarios_visor (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    usuario VARCHAR(50) NOT NULL UNIQUE,
+    nombre VARCHAR(120) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    activo TINYINT(1) NOT NULL DEFAULT 1,
+    creado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS notas_recibo (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    valery_uid VARCHAR(80) NOT NULL UNIQUE COMMENT 'Clave única del registro en Firebird',
+    numero_nota VARCHAR(40) NOT NULL,
+    tipo_documento VARCHAR(40) NOT NULL DEFAULT 'NOTA_RECIBO',
+    fecha_emision DATETIME NOT NULL,
+    tercero_nombre VARCHAR(180) NOT NULL,
+    tercero_rif VARCHAR(30) DEFAULT NULL,
+    tercero_telefono VARCHAR(40) DEFAULT NULL,
+    moneda VARCHAR(10) NOT NULL DEFAULT 'USD',
+    tasa_cambio DECIMAL(14,4) NOT NULL DEFAULT 1.0000,
+    subtotal DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+    impuesto DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+    total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+    forma_pago VARCHAR(80) DEFAULT NULL,
+    estatus ENUM('EMITIDA', 'ANULADA') NOT NULL DEFAULT 'EMITIDA',
+    observaciones TEXT DEFAULT NULL,
+    usuario_valery VARCHAR(60) DEFAULT NULL,
+    actualizado_valery DATETIME DEFAULT NULL,
+    sincronizado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_fecha_emision (fecha_emision),
+    INDEX idx_numero_nota (numero_nota),
+    INDEX idx_tercero_nombre (tercero_nombre),
+    INDEX idx_tercero_rif (tercero_rif),
+    INDEX idx_estatus (estatus)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS notas_recibo_items (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    nota_recibo_id INT UNSIGNED NOT NULL,
+    codigo VARCHAR(60) DEFAULT NULL,
+    descripcion VARCHAR(255) NOT NULL,
+    cantidad DECIMAL(12,3) NOT NULL DEFAULT 1.000,
+    precio_unitario DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+    subtotal DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+    INDEX idx_nota_recibo_id (nota_recibo_id),
+    CONSTRAINT fk_items_nota_recibo
+        FOREIGN KEY (nota_recibo_id) REFERENCES notas_recibo(id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sync_logs (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    estado ENUM('OK', 'ERROR') NOT NULL,
+    recibidos INT UNSIGNED NOT NULL DEFAULT 0,
+    insertados INT UNSIGNED NOT NULL DEFAULT 0,
+    actualizados INT UNSIGNED NOT NULL DEFAULT 0,
+    mensaje VARCHAR(255) DEFAULT NULL,
+    ejecutado_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_estado_fecha (estado, ejecutado_en)
+) ENGINE=InnoDB;
+</file>
+
+<file path="sql/seed.sql">
+USE valery_recibos;
+
+INSERT INTO notas_recibo (
+    valery_uid, numero_nota, tipo_documento, fecha_emision,
+    tercero_nombre, tercero_rif, tercero_telefono,
+    moneda, tasa_cambio, subtotal, impuesto, total,
+    forma_pago, estatus, observaciones, usuario_valery, actualizado_valery
+) VALUES
+(
+    'VAL-RC-001045', 'RC-001045', 'NOTA_RECIBO', DATE_SUB(NOW(), INTERVAL 12 DAY),
+    'Inversiones Guayana Tech C.A.', 'J-40123456-7', '0414-8001122',
+    'USD', 1.0000, 100.00, 0.00, 100.00,
+    'Transferencia / Zelle', 'EMITIDA', 'Entrega en mostrador con garantía de 6 meses.', 'CAJA01', DATE_SUB(NOW(), INTERVAL 12 DAY)
+),
+(
+    'VAL-RC-001046', 'RC-001046', 'NOTA_RECIBO', DATE_SUB(NOW(), INTERVAL 8 DAY),
+    'Carlos Eduardo Mendoza', 'V-19876543', '0424-9112233',
+    'USD', 1.0000, 35.00, 0.00, 35.00,
+    'Efectivo Divisas', 'EMITIDA', 'Equipo retirado probado y funcionando.', 'SOPORTE01', DATE_SUB(NOW(), INTERVAL 8 DAY)
+),
+(
+    'VAL-RC-001047', 'RC-001047', 'NOTA_RECIBO', DATE_SUB(NOW(), INTERVAL 5 DAY),
+    'Distribuidora Orinoco S.R.L.', 'J-30987654-1', '0286-9614455',
+    'VES', 50.0000, 6800.00, 1088.00, 7888.00,
+    'Pago Móvil', 'EMITIDA', 'Tasa referencial del día aplicada.', 'CAJA02', DATE_SUB(NOW(), INTERVAL 5 DAY)
+),
+(
+    'VAL-RC-001048', 'RC-001048', 'NOTA_RECIBO', DATE_SUB(NOW(), INTERVAL 3 DAY),
+    'María Fernanda Rojas', 'V-24555111', '0412-7778899',
+    'USD', 1.0000, 260.00, 0.00, 260.00,
+    'Transferencia', 'ANULADA', 'Anulada por cambio de modelo solicitado por el cliente.', 'CAJA01', DATE_SUB(NOW(), INTERVAL 3 DAY)
+),
+(
+    'VAL-RC-001049', 'RC-001049', 'NOTA_RECIBO', DATE_SUB(NOW(), INTERVAL 1 DAY),
+    'Clínica Dental Puerto Ordaz C.A.', 'J-40998877-2', '0414-8889900',
+    'USD', 1.0000, 147.00, 0.00, 147.00,
+    'Efectivo Divisas', 'EMITIDA', 'Respaldo eléctrico para consultorio principal.', 'CAJA01', DATE_SUB(NOW(), INTERVAL 1 DAY)
+),
+(
+    'VAL-RC-001050', 'RC-001050', 'NOTA_RECIBO', NOW(),
+    'Servicios Contables Caroní C.A.', 'J-50112233-4', '0424-9003344',
+    'USD', 1.0000, 81.00, 12.96, 93.96,
+    'Punto de Venta / Pago Móvil', 'EMITIDA', 'Periféricos para área administrativa.', 'CAJA02', NOW()
+);
+
+INSERT INTO notas_recibo_items (nota_recibo_id, codigo, descripcion, cantidad, precio_unitario, subtotal) VALUES
+((SELECT id FROM notas_recibo WHERE valery_uid = 'VAL-RC-001045'), 'SSD-KING-480', 'Disco Sólido SSD Kingston 480GB SATA', 2.000, 38.00, 76.00),
+((SELECT id FROM notas_recibo WHERE valery_uid = 'VAL-RC-001045'), 'MEM-DDR4-8G', 'Memoria RAM DDR4 8GB 3200MHz', 1.000, 24.00, 24.00),
+
+((SELECT id FROM notas_recibo WHERE valery_uid = 'VAL-RC-001046'), 'SRV-MANT-PC', 'Mantenimiento preventivo de equipo de escritorio', 1.000, 25.00, 25.00),
+((SELECT id FROM notas_recibo WHERE valery_uid = 'VAL-RC-001046'), 'PAS-TERM-MX4', 'Aplicación de pasta térmica Arctic MX-4', 1.000, 10.00, 10.00),
+
+((SELECT id FROM notas_recibo WHERE valery_uid = 'VAL-RC-001047'), 'MON-24-IPS', 'Monitor LED 24 pulgadas Full HD IPS', 1.000, 6450.00, 6450.00),
+((SELECT id FROM notas_recibo WHERE valery_uid = 'VAL-RC-001047'), 'CAB-HDMI-2M', 'Cable HDMI 2.0 Alta Velocidad 2m', 1.000, 350.00, 350.00),
+
+((SELECT id FROM notas_recibo WHERE valery_uid = 'VAL-RC-001048'), 'IMP-EPS-L3250', 'Impresora Multifuncional Epson EcoTank L3250', 1.000, 260.00, 260.00),
+
+((SELECT id FROM notas_recibo WHERE valery_uid = 'VAL-RC-001049'), 'UPS-APC-650', 'UPS Respaldo de Energía 650VA', 2.000, 62.50, 125.00),
+((SELECT id FROM notas_recibo WHERE valery_uid = 'VAL-RC-001049'), 'REG-VOLT-8T', 'Regulador de Voltaje 8 Tomas', 1.000, 22.00, 22.00),
+
+((SELECT id FROM notas_recibo WHERE valery_uid = 'VAL-RC-001050'), 'MOU-LOG-M185', 'Mouse Inalámbrico Logitech M185', 3.000, 15.00, 45.00),
+((SELECT id FROM notas_recibo WHERE valery_uid = 'VAL-RC-001050'), 'TEC-USB-EST', 'Teclado USB Estándar Español', 3.000, 12.00, 36.00);
+
+INSERT INTO sync_logs (estado, recibidos, insertados, actualizados, mensaje)
+VALUES ('OK', 6, 6, 0, 'Carga inicial de datos de prueba');
+</file>
+
+<file path="sync/.env.example">
+# Conexión Firebird (Valery)
+FB_HOST=localhost
+FB_PORT=3050
+FB_DATABASE=C:\Valery\Datos\VALERY.FDB
+FB_USER=SYSDBA
+FB_PASSWORD=masterkey
+FB_CHARSET=WIN1252
+
+# Opcional: ruta exacta a fbclient.dll si no está en el PATH de Windows
+# Ejemplo: C:\Program Files (x86)\Firebird\Firebird_2_5\bin\fbclient.dll
+FB_CLIENT_LIB=
+</file>
+
+<file path="sync/explorar_valery.py">
+import argparse
+import datetime
+import decimal
+import json
+import os
+import sys
+from pathlib import Path
+
+import fdb
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+
+FIELD_TYPES = {
+    7: "SMALLINT",
+    8: "INTEGER",
+    10: "FLOAT",
+    12: "DATE",
+    13: "TIME",
+    14: "CHAR",
+    16: "BIGINT/NUMERIC",
+    27: "DOUBLE PRECISION",
+    35: "TIMESTAMP",
+    37: "VARCHAR",
+    261: "BLOB",
+}
+
+KEYWORDS_DEFAULT = (
+    "RECIB", "NOTA", "ENTREG", "DOC", "FACT", "VENTA",
+    "COMPR", "COBR", "PAGO", "MOV", "DET", "ITEM", "SERV"
+)
+
+
+def serializar_valor(valor):
+    if isinstance(valor, (datetime.datetime, datetime.date, datetime.time)):
+        return valor.isoformat()
+    if isinstance(valor, decimal.Decimal):
+        return float(valor)
+    if isinstance(valor, bytes):
+        try:
+            return valor.decode("cp1252", errors="replace").strip()
+        except Exception:
+            return f"<bytes len={len(valor)}>"
+    if isinstance(valor, str):
+        return valor.strip()
+    return valor
+
+
+def conectar():
+    client_lib = os.getenv("FB_CLIENT_LIB", "").strip()
+    if client_lib:
+        fdb.load_api(client_lib)
+
+    dsn = f"{os.getenv('FB_HOST', 'localhost')}/{os.getenv('FB_PORT', '3050')}:{os.getenv('FB_DATABASE')}"
+    charset = os.getenv("FB_CHARSET", "WIN1252")
+
+    con = fdb.connect(
+        dsn=dsn,
+        user=os.getenv("FB_USER", "SYSDBA"),
+        password=os.getenv("FB_PASSWORD", "masterkey"),
+        charset=charset,
+    )
+
+    # Transacción estrictamente de solo lectura
+    tpb = bytes([
+        fdb.isc_tpb_version3,
+        fdb.isc_tpb_read,
+        fdb.isc_tpb_read_committed,
+        fdb.isc_tpb_rec_version,
+        fdb.isc_tpb_nowait,
+    ])
+    con.begin(tpb=tpb)
+    return con
+
+
+def obtener_tablas(cur):
+    cur.execute("""
+        SELECT TRIM(RDB$RELATION_NAME)
+        FROM RDB$RELATIONS
+        WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0
+          AND RDB$VIEW_BLR IS NULL
+        ORDER BY 1
+    """)
+    return [row[0] for row in cur.fetchall()]
+
+
+def listar_tablas(cur, filtro=None, todas=False):
+    tablas = obtener_tablas(cur)
+
+    if filtro:
+        patron = filtro.upper()
+        filtradas = [t for t in tablas if patron in t.upper()]
+    elif todas:
+        filtradas = tablas
+    else:
+        filtradas = [t for t in tablas if any(k in t.upper() for k in KEYWORDS_DEFAULT)]
+
+    print(f"\nTablas encontradas ({len(filtradas)} de {len(tablas)} totales):\n")
+    for nombre in filtradas:
+        print(f"  - {nombre}")
+
+
+def inspeccionar_tabla(cur, tabla, limite=3, ordenar_por=None, guardar_json=False):
+    tablas_validas = {t.upper(): t for t in obtener_tablas(cur)}
+    nombre_real = tablas_validas.get(tabla.upper())
+
+    if not nombre_real:
+        print(f"Error: la tabla '{tabla}' no existe en la base de datos.", file=sys.stderr)
+        sys.exit(1)
+
+    # 1. Metadatos de columnas
+    cur.execute("""
+        SELECT
+            TRIM(rf.RDB$FIELD_NAME) AS columna,
+            f.RDB$FIELD_TYPE AS tipo,
+            f.RDB$FIELD_LENGTH AS longitud,
+            f.RDB$FIELD_SCALE AS escala,
+            COALESCE(rf.RDB$NULL_FLAG, 0) AS not_null
+        FROM RDB$RELATION_FIELDS rf
+        JOIN RDB$FIELDS f ON rf.RDB$FIELD_SOURCE = f.RDB$FIELD_NAME
+        WHERE TRIM(rf.RDB$RELATION_NAME) = ?
+        ORDER BY rf.RDB$FIELD_POSITION
+    """, (nombre_real,))
+
+    columnas_meta = []
+    print(f"\n=== ESTRUCTURA DE {nombre_real} ===\n")
+    for col, tipo_id, longitud, escala, not_null in cur.fetchall():
+        tipo_txt = FIELD_TYPES.get(tipo_id, f"TIPO_{tipo_id}")
+        if escala and escala < 0:
+            tipo_txt = f"{tipo_txt} (escala {abs(escala)})"
+        elif tipo_id in (14, 37):
+            tipo_txt = f"{tipo_txt}({longitud})"
+
+        req = "NOT NULL" if not_null else "NULL"
+        print(f"  {col:<32} {tipo_txt:<22} {req}")
+        columnas_meta.append({"columna": col, "tipo": tipo_txt, "nullable": not bool(not_null)})
+
+    # 2. Conteo total
+    cur.execute(f'SELECT COUNT(*) FROM "{nombre_real}"')
+    total_filas = cur.fetchone()[0]
+    print(f"\nTotal de registros: {total_filas}")
+
+    # 3. Muestra de registros
+    order_clause = ""
+    if ordenar_por:
+        cols_validas = {c["columna"].upper(): c["columna"] for c in columnas_meta}
+        col_orden = cols_validas.get(ordenar_por.upper())
+        if not col_orden:
+            print(f"Aviso: la columna '{ordenar_por}' no existe; se consultará sin ORDER BY.")
+        else:
+            order_clause = f' ORDER BY "{col_orden}" DESC'
+
+    cur.execute(f'SELECT FIRST {int(limite)} * FROM "{nombre_real}"{order_clause}')
+    nombres_cols = [desc[0].strip() for desc in cur.description]
+
+    muestras = []
+    for fila in cur.fetchall():
+        registro = {
+            nombres_cols[i]: serializar_valor(fila[i])
+            for i in range(len(nombres_cols))
+        }
+        muestras.append(registro)
+
+    print(f"\n=== MUESTRA ({len(muestras)} registros) ===\n")
+    print(json.dumps(muestras, indent=2, ensure_ascii=False))
+
+    if guardar_json:
+        salida = BASE_DIR / f"muestra_{nombre_real.lower()}.json"
+        payload = {
+            "tabla": nombre_real,
+            "total_registros": total_filas,
+            "columnas": columnas_meta,
+            "muestras": muestras,
+        }
+        salida.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"\nEstructura y muestra guardadas en: {salida}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Explorador de solo lectura para Valery (Firebird)")
+    parser.add_argument("--tablas", action="store_true", help="Lista tablas candidatas de recibos/documentos")
+    parser.add_argument("--todas", action="store_true", help="Lista absolutamente todas las tablas de usuario")
+    parser.add_argument("--buscar", type=str, help="Filtra tablas cuyo nombre contenga este texto")
+    parser.add_argument("--inspeccionar", type=str, help="Muestra columnas y registros de muestra de una tabla")
+    parser.add_argument("--limite", type=int, default=3, help="Cantidad de registros de muestra (default: 3)")
+    parser.add_argument("--ordenar", type=str, help="Columna para ordenar DESC (ej. FECHA o ID)")
+    parser.add_argument("--guardar", action="store_true", help="Guarda el resultado en sync/muestra_<tabla>.json")
+
+    args = parser.parse_args()
+
+    if not any([args.tablas, args.todas, args.buscar, args.inspeccionar]):
+        parser.print_help()
+        sys.exit(0)
+
+    con = conectar()
+    try:
+        cur = con.cursor()
+        if args.inspeccionar:
+            inspeccionar_tabla(cur, args.inspeccionar, args.limite, args.ordenar, args.guardar)
+        else:
+            listar_tablas(cur, filtro=args.buscar, todas=args.todas)
+    finally:
+        con.close()
+
+
+if __name__ == "__main__":
+    main()
+</file>
+
+<file path="sync/sync_recibos.py">
+import argparse
+import datetime
+import decimal
+import os
+import sys
+from pathlib import Path
+
+import fdb
+import requests
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+
+KEYWORDS_RECIBOS = (
+    "RECIB", "NOTA", "ENTREG", "DOC", "COBR", "PAGO", "SERV", "DET", "MOV", "VENTA"
+)
+
+
+def serializar(valor):
+    if valor is None:
+        return None
+    if hasattr(valor, "read"):  # Campos BLOB en Firebird
+        try:
+            contenido = valor.read()
+            if isinstance(contenido, bytes):
+                return contenido.decode("cp1252", errors="replace").strip()
+            return str(contenido).strip()
+        except Exception:
+            return "<blob>"
+    if isinstance(valor, (datetime.datetime, datetime.date, datetime.time)):
+        return valor.isoformat()
+    if isinstance(valor, decimal.Decimal):
+        return float(valor)
+    if isinstance(valor, bytes):
+        return valor.decode("cp1252", errors="replace").strip()
+    if isinstance(valor, str):
+        return valor.strip()
+    return valor
+
+
+def conectar_firebird():
+    client_lib = os.getenv("FB_CLIENT_LIB", "").strip()
+    if client_lib:
+        fdb.load_api(client_lib)
+
+    dsn = f"{os.getenv('FB_HOST', 'localhost')}/{os.getenv('FB_PORT', '3050')}:{os.getenv('FB_DATABASE')}"
+    con = fdb.connect(
+        dsn=dsn,
+        user=os.getenv("FB_USER", "SYSDBA"),
+        password=os.getenv("FB_PASSWORD", "masterkey"),
+        charset=os.getenv("FB_CHARSET", "WIN1252"),
+    )
+
+    tpb = bytes([
+        fdb.isc_tpb_version3,
+        fdb.isc_tpb_read,
+        fdb.isc_tpb_read_committed,
+        fdb.isc_tpb_rec_version,
+        fdb.isc_tpb_nowait,
+    ])
+    con.begin(tpb=tpb)
+    return con
+
+
+def enviar_al_servidor(tipo, payload, tabla_origen=None, total_registros=0):
+    url = os.getenv("SYNC_API_URL", "").strip()
+    token = os.getenv("SYNC_API_TOKEN", "").strip()
+
+    if not url or not token:
+        print("Error: faltan SYNC_API_URL o SYNC_API_TOKEN en sync/.env", file=sys.stderr)
+        sys.exit(1)
+
+    resp = requests.post(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "tipo": tipo,
+            "tabla_origen": tabla_origen,
+            "total_registros": total_registros,
+            "payload": payload,
+        },
+        timeout=60,
+    )
+
+    if not resp.ok:
+        print(f"Error HTTP {resp.status_code}: {resp.text}", file=sys.stderr)
+        sys.exit(1)
+
+    print("Servidor OK:", resp.json())
+
+
+def obtener_tablas(cur):
+    cur.execute("""
+        SELECT TRIM(RDB$RELATION_NAME)
+        FROM RDB$RELATIONS
+        WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0
+          AND RDB$VIEW_BLR IS NULL
+        ORDER BY 1
+    """)
+    return [r[0] for r in cur.fetchall()]
+
+
+def modo_probar(cur):
+    tablas = obtener_tablas(cur)
+    print(f"Firebird OK: se detectaron {len(tablas)} tablas de usuario.")
+    enviar_al_servidor(
+        tipo="ping",
+        tabla_origen="TEST",
+        total_registros=len(tablas),
+        payload={"mensaje": "Conexión Firebird y API verificadas", "total_tablas": len(tablas)},
+    )
+
+
+def modo_descubrir(cur, filtro=None):
+    todas = obtener_tablas(cur)
+    if filtro:
+        candidatas = [t for t in todas if filtro.upper() in t.upper()]
+    else:
+        candidatas = [t for t in todas if any(k in t.upper() for k in KEYWORDS_RECIBOS)]
+
+    resumen = {
+        "total_tablas_bd": len(todas),
+        "todas_las_tablas": todas,
+        "candidatas_inspeccionadas": {},
+    }
+
+    for tabla in candidatas[:35]:
+        try:
+            cur.execute(f'SELECT COUNT(*) FROM "{tabla}"')
+            total = cur.fetchone()[0]
+
+            cur.execute(f'SELECT FIRST 2 * FROM "{tabla}"')
+            cols = [d[0].strip() for d in cur.description]
+            muestras = [
+                {cols[i]: serializar(row[i]) for i in range(len(cols))}
+                for row in cur.fetchall()
+            ]
+
+            resumen["candidatas_inspeccionadas"][tabla] = {
+                "total_registros": total,
+                "columnas": cols,
+                "muestras": muestras,
+            }
+        except Exception as exc:
+            resumen["candidatas_inspeccionadas"][tabla] = {"error": str(exc)}
+
+    enviar_al_servidor(
+        tipo="descubrimiento",
+        tabla_origen=filtro or "AUTO",
+        total_registros=len(resumen["candidatas_inspeccionadas"]),
+        payload=resumen,
+    )
+
+
+def modo_enviar(cur, tabla, limite=50, ordenar_por=None):
+    tablas_validas = {t.upper(): t for t in obtener_tablas(cur)}
+    nombre_real = tablas_validas.get(tabla.upper())
+    if not nombre_real:
+        print(f"Error: la tabla '{tabla}' no existe en Valery.", file=sys.stderr)
+        sys.exit(1)
+
+    order_sql = ""
+    if ordenar_por:
+        cur.execute("""
+            SELECT TRIM(RDB$FIELD_NAME)
+            FROM RDB$RELATION_FIELDS
+            WHERE TRIM(RDB$RELATION_NAME) = ?
+        """, (nombre_real,))
+        cols_validas = {r[0].upper(): r[0] for r in cur.fetchall()}
+        col_orden = cols_validas.get(ordenar_por.upper())
+        if col_orden:
+            order_sql = f' ORDER BY "{col_orden}" DESC'
+        else:
+            print(f"Aviso: columna '{ordenar_por}' no encontrada; se enviará sin ORDER BY.")
+
+    cur.execute(f'SELECT FIRST {int(limite)} * FROM "{nombre_real}"{order_sql}')
+    cols = [d[0].strip() for d in cur.description]
+    registros = [
+        {cols[i]: serializar(row[i]) for i in range(len(cols))}
+        for row in cur.fetchall()
+    ]
+
+    enviar_al_servidor(
+        tipo="notas",
+        tabla_origen=nombre_real,
+        total_registros=len(registros),
+        payload=registros,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Sincronizador Valery -> recibos.caronicomputer.com")
+    parser.add_argument("--probar", action="store_true", help="Verifica conexión con Firebird y con la API")
+    parser.add_argument("--descubrir", action="store_true", help="Envía listado de tablas y muestras al servidor")
+    parser.add_argument("--filtro", type=str, help="Filtra tablas en --descubrir (ej. RECIB)")
+    parser.add_argument("--enviar", type=str, help="Nombre exacto de la tabla a extraer y enviar")
+    parser.add_argument("--limite", type=int, default=50, help="Cantidad de registros a enviar (default: 50)")
+    parser.add_argument("--ordenar", type=str, help="Columna para ordenar DESC al usar --enviar")
+
+    args = parser.parse_args()
+    if not any([args.probar, args.descubrir, args.enviar]):
+        parser.print_help()
+        sys.exit(0)
+
+    con = conectar_firebird()
+    try:
+        cur = con.cursor()
+        if args.probar:
+            modo_probar(cur)
+        elif args.descubrir:
+            modo_descubrir(cur, filtro=args.filtro)
+        else:
+            modo_enviar(cur, args.enviar, limite=args.limite, ordenar_por=args.ordenar)
+    finally:
+        con.close()
+
+
+if __name__ == "__main__":
+    main()
+</file>
+
+<file path="web/config/config.php">
+<?php
+
+declare(strict_types=1);
+
+if (!function_exists('loadEnvFile')) {
+    function loadEnvFile(string $path): void
+    {
+        if (!is_readable($path)) {
+            return;
+        }
+
+        $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if ($lines === false) {
+            return;
+        }
+
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+            if ($trimmed === '' || str_starts_with($trimmed, '#')) {
+                continue;
+            }
+
+            $parts = explode('=', $trimmed, 2);
+            if (count($parts) !== 2) {
+                continue;
+            }
+
+            $key = trim($parts[0]);
+            $value = trim($parts[1]);
+
+            if (
+                (str_starts_with($value, '"') && str_ends_with($value, '"')) ||
+                (str_starts_with($value, "'") && str_ends_with($value, "'"))
+            ) {
+                $value = substr($value, 1, -1);
+            }
+
+            if ($key !== '' && !array_key_exists($key, $_ENV)) {
+                $_ENV[$key] = $value;
+                putenv("{$key}={$value}");
+            }
+        }
+    }
+}
+
+if (!function_exists('env')) {
+    function env(string $key, ?string $default = null): ?string
+    {
+        $value = $_ENV[$key] ?? getenv($key);
+        if ($value === false || $value === null) {
+            return $default;
+        }
+        return (string) $value;
+    }
+}
+
+loadEnvFile(dirname(__DIR__) . '/.env');
+
+define('APP_ENV', env('APP_ENV', 'production'));
+define('APP_URL', rtrim((string) env('APP_URL', ''), '/'));
+define('APP_TIMEZONE', (string) env('APP_TIMEZONE', 'America/Caracas'));
+
+date_default_timezone_set(APP_TIMEZONE);
+
+if (APP_ENV === 'local') {
+    ini_set('display_errors', '1');
+    error_reporting(E_ALL);
+} else {
+    ini_set('display_errors', '0');
+    error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
+}
+</file>
+
+<file path="web/config/db.php">
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/config.php';
+
+function getDB(): PDO
+{
+    static $pdo = null;
+
+    if ($pdo instanceof PDO) {
+        return $pdo;
+    }
+
+    $host = env('DB_HOST', '127.0.0.1');
+    $port = env('DB_PORT', '3306');
+    $name = env('DB_NAME', 'valery_recibos');
+    $user = env('DB_USER', 'root');
+    $pass = env('DB_PASS', '');
+
+    $dsn = "mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4";
+
+    $options = [
+        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES   => false,
+    ];
+
+    $pdo = new PDO($dsn, (string) $user, (string) $pass, $options);
+
+    return $pdo;
+}
+</file>
+
+<file path="web/public/api/recibos.php">
+
+</file>
+
+<file path="web/public/api/sync.php">
+<?php
+
+declare(strict_types=1);
+
+header('Content-Type: application/json; charset=utf-8');
+
+require_once dirname(__DIR__, 2) . '/config/db.php';
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    echo json_encode(['ok' => false, 'error' => 'Método no permitido']);
+    exit;
+}
+
+// Leer header Authorization (compatible con Apache / cPanel / CGI)
+$authHeader = $_SERVER['HTTP_AUTHORIZATION']
+    ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+    ?? '';
+
+if ($authHeader === '' && function_exists('getallheaders')) {
+    $headers = array_change_key_case(getallheaders(), CASE_LOWER);
+    $authHeader = $headers['authorization'] ?? '';
+}
+
+$tokenEsperado = (string) env('SYNC_API_TOKEN', '');
+$tokenRecibido = str_starts_with($authHeader, 'Bearer ')
+    ? trim(substr($authHeader, 7))
+    : '';
+
+if ($tokenEsperado === '' || !hash_equals($tokenEsperado, $tokenRecibido)) {
+    http_response_code(401);
+    echo json_encode(['ok' => false, 'error' => 'Token inválido']);
+    exit;
+}
+
+$rawBody = file_get_contents('php://input');
+$data = json_decode((string) $rawBody, true);
+
+if (!is_array($data) || empty($data['tipo']) || !array_key_exists('payload', $data)) {
+    http_response_code(400);
+    echo json_encode(['ok' => false, 'error' => 'JSON inválido: se requiere tipo y payload']);
+    exit;
+}
+
+try {
+    $pdo = getDB();
+    $stmt = $pdo->prepare(
+        'INSERT INTO valery_sync_raw (tipo, tabla_origen, total_registros, payload)
+         VALUES (:tipo, :tabla_origen, :total_registros, :payload)'
+    );
+
+    $payloadJson = json_encode($data['payload'], JSON_UNESCAPED_UNICODE);
+
+    $stmt->execute([
+        ':tipo'            => substr((string) $data['tipo'], 0, 40),
+        ':tabla_origen'    => isset($data['tabla_origen']) ? substr((string) $data['tabla_origen'], 0, 80) : null,
+        ':total_registros' => (int) ($data['total_registros'] ?? 0),
+        ':payload'         => $payloadJson,
+    ]);
+
+    echo json_encode([
+        'ok' => true,
+        'id_lote' => (int) $pdo->lastInsertId(),
+    ]);
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo json_encode(['ok' => false, 'error' => 'Error al guardar en base de datos']);
+}
+</file>
+
+<file path="web/public/css/styles.css">
+
+</file>
+
+<file path="web/public/js/app.js">
+
+</file>
+
+<file path="web/public/auth-sso.php">
+
+</file>
+
+<file path="web/public/index.php">
+
+</file>
+
+<file path="web/public/login.php">
+
+</file>
+
+<file path="web/public/logout.php">
+
+</file>
+
+<file path="web/public/pdf.php">
+
+</file>
+
+<file path="web/src/Auth.php">
+
+</file>
+
+<file path="web/src/PdfGenerator.php">
+
+</file>
+
+<file path="web/src/ReciboRepository.php">
+
+</file>
+
+<file path="web/templates/recibo_pdf.php">
+
+</file>
+
+<file path="web/.env.example">
+APP_ENV=local
+APP_URL=http://localhost/valery-recibos/web/public
+APP_TIMEZONE=America/Caracas
+
+# Base de datos MySQL
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=valery_recibos
+DB_USER=root
+DB_PASS=
+
+# Seguridad (reemplazar por cadenas aleatorias largas en producción)
+SYNC_API_TOKEN=cambiar_por_token_aleatorio_64_caracteres
+SSO_SHARED_SECRET=cambiar_por_secreto_compartido_con_admin_principal
+SSO_TOKEN_TTL=60
+</file>
+
+<file path="web/composer.json">
+
+</file>
+
+<file path=".gitignore">
+# Variables de entorno y estado local
+**/.env
+sync/state.json
+
+# Dependencias
+web/vendor/
+sync/__pycache__/
+sync/.venv/
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+</file>
+
+<file path="composer.json">
+
+</file>
+
+<file path="sync/requirements.txt">
+fdb==2.0.4
+python-dotenv==1.0.1
+requests==2.32.3
+</file>
+
+<file path="web/public/.htaccess">
+RewriteEngine On
+RewriteCond %{HTTP:Authorization} ^(.*)
+RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
+
+<IfModule mod_headers.c>
+    Header set X-Robots-Tag "noindex, nofollow"
+</IfModule>
+</file>
+
+<file path="web/public/robots.txt">
+User-agent: *
+Disallow: /
+</file>
+
+</files>
